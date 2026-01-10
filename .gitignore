@@ -1,0 +1,36 @@
+# Environment files - SECURITY CRITICAL
+.env
+.env.local
+.env.*.local
+
+# Go build artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+/bin/
+/dist/
+
+# Go test artifacts
+*.test
+*.out
+coverage.txt
+*.prof
+
+# Go workspace
+/vendor/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
