@@ -12,10 +12,19 @@ type MessageRepo struct {
 }
 
 func NewMessageRepo(db *mongo.Database) *MessageRepo {
-	return &MessageRepo{coll: db.Collection("messages"),}
+	return &MessageRepo{coll: db.Collection("messages")}
 }
 
-func (r *MessageRepo) Insert(ctx context.Context, msg chat.Message) error {
-	_, err := r.coll.InsertOne(ctx, msg)
-	return err
+func (r *MessageRepo) Insert(ctx context.Context, msg chat.Message) (chat.Message, error) {
+	result, err := r.coll.InsertOne(ctx, msg)
+	if err != nil {
+		return msg, err
+	}
+
+	// Set the ID from MongoDB's inserted ID
+	if oid, ok := result.InsertedID.(interface{ Hex() string }); ok {
+		msg.ID = oid.Hex()
+	}
+
+	return msg, nil
 }
