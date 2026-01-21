@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -13,6 +14,18 @@ type Config struct {
 	MongoURI string
 	MongoDB  string
 	Port     string
+	Kafka    KafkaConfig
+	PodID    string
+}
+
+// KafkaConfig holds Kafka-specific configuration
+type KafkaConfig struct {
+	Enabled           bool
+	Brokers           []string
+	Topic             string
+	ConsumerGroup     string
+	NumPartitions     int32
+	ReplicationFactor int16
 }
 
 // Load reads configuration from environment variables
@@ -25,6 +38,15 @@ func Load() (*Config, error) {
 		MongoURI: getEnvOrDefault("MONGODB_URI", "mongodb://localhost:27017"),
 		MongoDB:  getEnvOrDefault("MONGODB_DB", "globalbar"),
 		Port:     getEnvOrDefault("PORT", "8080"),
+		PodID:    getEnvOrDefault("POD_ID", "default-pod"),
+		Kafka: KafkaConfig{
+			Enabled:           getBoolEnv("KAFKA_ENABLED", true),
+			Brokers:           getBrokersFromEnv("KAFKA_BROKERS", []string{"localhost:9093"}),
+			Topic:             getEnvOrDefault("KAFKA_TOPIC", "room-events"),
+			ConsumerGroup:     getEnvOrDefault("KAFKA_CONSUMER_GROUP", "bar-services-dev"),
+			NumPartitions:     int32(getIntEnv("KAFKA_NUM_PARTITIONS", 12)),
+			ReplicationFactor: int16(getIntEnv("KAFKA_REPLICATION_FACTOR", 1)),
+		},
 	}
 
 	// Validate configuration
@@ -54,6 +76,19 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("PORT must be a valid number: %w", err)
 	}
 
+	// Kafka validation
+	if c.Kafka.Enabled {
+		if len(c.Kafka.Brokers) == 0 {
+			return fmt.Errorf("KAFKA_BROKERS is required when Kafka is enabled")
+		}
+		if c.Kafka.Topic == "" {
+			return fmt.Errorf("KAFKA_TOPIC is required when Kafka is enabled")
+		}
+		if c.Kafka.ConsumerGroup == "" {
+			return fmt.Errorf("KAFKA_CONSUMER_GROUP is required when Kafka is enabled")
+		}
+	}
+
 	return nil
 }
 
@@ -63,4 +98,46 @@ func getEnvOrDefault(key, defaultValue string) string {
 		return value
 	}
 	return defaultValue
+}
+
+// getBoolEnv returns a boolean environment variable or a default value
+func getBoolEnv(key string, defaultValue bool) bool {
+	value := os.Getenv(key)
+	if value == "" {
+		return defaultValue
+	}
+	result, err := strconv.ParseBool(value)
+	if err != nil {
+		return defaultValue
+	}
+	return result
+}
+
+// getIntEnv returns an integer environment variable or a default value
+func getIntEnv(key string, defaultValue int) int {
+	value := os.Getenv(key)
+	if value == "" {
+		return defaultValue
+	}
+	result, err := strconv.Atoi(value)
+	if err != nil {
+		return defaultValue
+	}
+	return result
+}
+
+// getBrokersFromEnv parses comma-separated Kafka brokers from environment
+func getBrokersFromEnv(key string, defaultValue []string) []string {
+	value := os.Getenv(key)
+	if value == "" {
+		return defaultValue
+	}
+	brokers := strings.Split(value, ",")
+	result := make([]string, 0, len(brokers))
+	for _, broker := range brokers {
+		if trimmed := strings.TrimSpace(broker); trimmed != "" {
+			result = append(result, trimmed)
+		}
+	}
+	return result
 }

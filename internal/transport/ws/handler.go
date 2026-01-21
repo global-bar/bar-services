@@ -178,16 +178,24 @@ func (h *Handler) handleJoin(client *Client, env *Envelope) {
 		}),
 	})
 
-	// Broadcast user.joined to others
-	h.hub.BroadcastExcept(client.roomID, Envelope{
-		V:      1,
-		Type:   TypeUserJoined,
-		Seq:    roomState.NextSeq(),
-		RoomID: client.roomID,
+	// Broadcast user.joined to others via Kafka
+	eventID := uuid.New().String()
+	envelope := Envelope{
+		V:       1,
+		Type:    TypeUserJoined,
+		Seq:     roomState.NextSeq(),
+		RoomID:  client.roomID,
+		EventID: eventID,
 		Payload: mustMarshal(UserJoinedPayload{
 			User: *userState,
 		}),
-	}, client)
+	}
+
+	// Note: PublishAndBroadcast sends to ALL clients (including sender)
+	// Client-side should filter out its own userID if needed
+	if err := h.hub.PublishAndBroadcast(nil, client.roomID, eventID, TypeUserJoined, envelope); err != nil {
+		log.Printf("Failed to broadcast user.joined: %v", err)
+	}
 }
 
 // handleLeave broadcasts user.left when a client disconnects
@@ -199,15 +207,21 @@ func (h *Handler) handleLeave(client *Client) {
 
 	roomState.RemoveUser(client.userID)
 
-	h.hub.BroadcastExcept(client.roomID, Envelope{
-		V:      1,
-		Type:   TypeUserLeft,
-		Seq:    roomState.NextSeq(),
-		RoomID: client.roomID,
+	eventID := uuid.New().String()
+	envelope := Envelope{
+		V:       1,
+		Type:    TypeUserLeft,
+		Seq:     roomState.NextSeq(),
+		RoomID:  client.roomID,
+		EventID: eventID,
 		Payload: mustMarshal(UserLeftPayload{
 			UserID: client.userID,
 		}),
-	}, client)
+	}
+
+	if err := h.hub.PublishAndBroadcast(nil, client.roomID, eventID, TypeUserLeft, envelope); err != nil {
+		log.Printf("Failed to broadcast user.left: %v", err)
+	}
 }
 
 // handleMoveIntent processes movement intent and broadcasts user.moved
@@ -237,19 +251,25 @@ func (h *Handler) handleMoveIntent(client *Client, env *Envelope) {
 		return
 	}
 
-	// Broadcast user.moved to all clients in room
-	h.hub.Broadcast(client.roomID, Envelope{
-		V:      1,
-		Type:   TypeUserMoved,
-		Seq:    roomState.NextSeq(),
-		RoomID: client.roomID,
+	// Broadcast user.moved to all clients via Kafka
+	eventID := uuid.New().String()
+	envelope := Envelope{
+		V:       1,
+		Type:    TypeUserMoved,
+		Seq:     roomState.NextSeq(),
+		RoomID:  client.roomID,
+		EventID: eventID,
 		Payload: mustMarshal(UserMovedPayload{
 			UserID: client.userID,
 			X:      userState.X,
 			Y:      userState.Y,
 			// TODO: Add serverTick from tick loop
 		}),
-	})
+	}
+
+	if err := h.hub.PublishAndBroadcast(nil, client.roomID, eventID, TypeUserMoved, envelope); err != nil {
+		log.Printf("Failed to broadcast user.moved: %v", err)
+	}
 }
 
 // handleChatSay processes chat message and broadcasts chat.message
@@ -277,12 +297,13 @@ func (h *Handler) handleChatSay(c *gin.Context, client *Client, env *Envelope) {
 		// Continue anyway - chat is more important than persistence
 	}
 
-	// Broadcast chat.message
-	h.hub.Broadcast(client.roomID, Envelope{
-		V:      1,
-		Type:   TypeChatMessage,
-		Seq:    roomState.NextSeq(),
-		RoomID: client.roomID,
+	// Broadcast chat.message via Kafka (use client's EventID)
+	envelope := Envelope{
+		V:       1,
+		Type:    TypeChatMessage,
+		Seq:     roomState.NextSeq(),
+		RoomID:  client.roomID,
+		EventID: env.EventID, // Use client-provided EventID
 		Payload: mustMarshal(ChatMessagePayload{
 			MessageID:   saved.ID,
 			FromUserID:  client.userID,
@@ -290,7 +311,11 @@ func (h *Handler) handleChatSay(c *gin.Context, client *Client, env *Envelope) {
 			At:          saved.CreatedAt.Format(time.RFC3339Nano),
 			BubbleTtlMs: payload.BubbleTtlMs,
 		}),
-	})
+	}
+
+	if err := h.hub.PublishAndBroadcast(c.Request.Context(), client.roomID, env.EventID, TypeChatMessage, envelope); err != nil {
+		log.Printf("Failed to broadcast chat.message: %v", err)
+	}
 }
 
 // handlePing responds with pong
