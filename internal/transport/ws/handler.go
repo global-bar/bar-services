@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -193,7 +194,7 @@ func (h *Handler) handleJoin(client *Client, env *Envelope) {
 
 	// Note: PublishAndBroadcast sends to ALL clients (including sender)
 	// Client-side should filter out its own userID if needed
-	if err := h.hub.PublishAndBroadcast(nil, client.roomID, eventID, TypeUserJoined, envelope); err != nil {
+	if err := h.hub.PublishAndBroadcast(context.Background(), client.roomID, eventID, TypeUserJoined, envelope); err != nil {
 		log.Printf("Failed to broadcast user.joined: %v", err)
 	}
 }
@@ -219,7 +220,7 @@ func (h *Handler) handleLeave(client *Client) {
 		}),
 	}
 
-	if err := h.hub.PublishAndBroadcast(nil, client.roomID, eventID, TypeUserLeft, envelope); err != nil {
+	if err := h.hub.PublishAndBroadcast(context.Background(), client.roomID, eventID, TypeUserLeft, envelope); err != nil {
 		log.Printf("Failed to broadcast user.left: %v", err)
 	}
 }
@@ -267,7 +268,7 @@ func (h *Handler) handleMoveIntent(client *Client, env *Envelope) {
 		}),
 	}
 
-	if err := h.hub.PublishAndBroadcast(nil, client.roomID, eventID, TypeUserMoved, envelope); err != nil {
+	if err := h.hub.PublishAndBroadcast(context.Background(), client.roomID, eventID, TypeUserMoved, envelope); err != nil {
 		log.Printf("Failed to broadcast user.moved: %v", err)
 	}
 }
@@ -327,11 +328,9 @@ func (h *Handler) handlePing(client *Client, env *Envelope) {
 	}
 
 	h.hub.SendTo(client, Envelope{
-		V:    1,
-		Type: TypePong,
-		Payload: mustMarshal(PongPayload{
-			Nonce: payload.Nonce,
-		}),
+		V:       1,
+		Type:    TypePong,
+		Payload: mustMarshal(PongPayload(payload)),
 	})
 }
 

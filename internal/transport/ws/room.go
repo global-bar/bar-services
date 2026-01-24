@@ -1,7 +1,8 @@
 package ws
 
 import (
-	"math/rand"
+	"crypto/rand"
+	"math/big"
 	"sync"
 	"sync/atomic"
 )
@@ -42,6 +43,19 @@ func (r *RoomState) NextSeq() int64 {
 	return atomic.AddInt64(&r.seq, 1)
 }
 
+// secureRandomInt generates a cryptographically secure random integer in [0, max)
+func secureRandomInt(max int) int {
+	if max <= 0 {
+		return 0
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(int64(max)))
+	if err != nil {
+		// Fallback to 0 if crypto/rand fails (should be extremely rare)
+		return 0
+	}
+	return int(n.Int64())
+}
+
 // AddUser adds a user to the room and returns their initial state
 func (r *RoomState) AddUser(userID, nickname string, avatar *AvatarPayload, client *Client) *UserState {
 	r.mu.Lock()
@@ -49,8 +63,8 @@ func (r *RoomState) AddUser(userID, nickname string, avatar *AvatarPayload, clie
 
 	// TODO: Implement proper spawn position logic
 	// For now, random position within world bounds
-	x := float64(rand.Intn(r.world.W-20) + 10)
-	y := float64(rand.Intn(r.world.H-20) + 10)
+	x := float64(secureRandomInt(r.world.W-20) + 10)
+	y := float64(secureRandomInt(r.world.H-20) + 10)
 
 	state := &UserState{
 		UserID:   userID,

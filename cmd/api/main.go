@@ -50,7 +50,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to create Kafka producer: %v", err)
 	}
-	defer producer.Close()
+	defer func() {
+		if err := producer.Close(); err != nil {
+			log.Printf("Failed to close Kafka producer: %v", err)
+		}
+	}()
 
 	// Initialize Hub with Kafka
 	hub := wstransport.NewHub(producer, cfg.PodID)
@@ -68,7 +72,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to create Kafka consumer: %v", err)
 	}
-	defer consumer.Close()
+	defer func() {
+		if err := consumer.Close(); err != nil {
+			log.Printf("Failed to close Kafka consumer: %v", err)
+		}
+	}()
 
 	// Start Kafka consumer in background
 	go func() {

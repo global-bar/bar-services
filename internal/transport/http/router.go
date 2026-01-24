@@ -15,7 +15,6 @@ func NewRouter(wsHandler *ws.Handler) *gin.Engine {
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	})
 
-
 	r.GET("/ws/rooms/:roomId", wsHandler.ServeWS)
 
 	return r

@@ -44,8 +44,8 @@ func Load() (*Config, error) {
 			Brokers:           getBrokersFromEnv("KAFKA_BROKERS", []string{"localhost:9093"}),
 			Topic:             getEnvOrDefault("KAFKA_TOPIC", "room-events"),
 			ConsumerGroup:     getEnvOrDefault("KAFKA_CONSUMER_GROUP", "bar-services-dev"),
-			NumPartitions:     int32(getIntEnv("KAFKA_NUM_PARTITIONS", 12)),
-			ReplicationFactor: int16(getIntEnv("KAFKA_REPLICATION_FACTOR", 1)),
+			NumPartitions:     getInt32Env("KAFKA_NUM_PARTITIONS", 12),
+			ReplicationFactor: getInt16Env("KAFKA_REPLICATION_FACTOR", 1),
 		},
 	}
 
@@ -113,17 +113,30 @@ func getBoolEnv(key string, defaultValue bool) bool {
 	return result
 }
 
-// getIntEnv returns an integer environment variable or a default value
-func getIntEnv(key string, defaultValue int) int {
+// getInt32Env returns an int32 environment variable or a default value
+func getInt32Env(key string, defaultValue int32) int32 {
 	value := os.Getenv(key)
 	if value == "" {
 		return defaultValue
 	}
-	result, err := strconv.Atoi(value)
+	result, err := strconv.ParseInt(value, 10, 32)
 	if err != nil {
 		return defaultValue
 	}
-	return result
+	return int32(result)
+}
+
+// getInt16Env returns an int16 environment variable or a default value
+func getInt16Env(key string, defaultValue int16) int16 {
+	value := os.Getenv(key)
+	if value == "" {
+		return defaultValue
+	}
+	result, err := strconv.ParseInt(value, 10, 16)
+	if err != nil {
+		return defaultValue
+	}
+	return int16(result)
 }
 
 // getBrokersFromEnv parses comma-separated Kafka brokers from environment
